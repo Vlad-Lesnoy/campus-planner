@@ -11,6 +11,7 @@ interface AppInputProps {
     placeholder?: string;
     error?: string;
     autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+    secureTextEntry?: boolean;
 }
 
 export function AppInput({
@@ -20,13 +21,16 @@ export function AppInput({
                              placeholder,
                              error,
                              autoCapitalize = 'sentences',
+                             secureTextEntry = false,
                          }: AppInputProps) {
     const { theme } = useTheme();
     const palette = colors[theme];
 
     return (
         <View style={styles.container}>
-            <Text style={[styles.label, { color: palette.text }]}>{label}</Text>
+            <Text style={[styles.label, { color: palette.text }]}>
+                {label}
+            </Text>
 
             <TextInput
                 value={value}
@@ -34,6 +38,7 @@ export function AppInput({
                 placeholder={placeholder}
                 placeholderTextColor={palette.secondaryText}
                 autoCapitalize={autoCapitalize}
+                secureTextEntry={secureTextEntry}
                 style={[
                     styles.input,
                     {
@@ -45,7 +50,9 @@ export function AppInput({
             />
 
             {error ? (
-                <Text style={[styles.error, { color: palette.danger }]}>{error}</Text>
+                <Text style={[styles.error, { color: palette.danger }]}>
+                    {error}
+                </Text>
             ) : null}
         </View>
     );

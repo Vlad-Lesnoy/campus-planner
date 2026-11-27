@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { useTheme } from '../src/context/ThemeContext';
+import { useAuth } from '../src/auth/AuthContext';
 import { Screen } from '../src/components/ui/Screen';
 import { AppButton } from '../src/components/ui/AppButton';
 import { colors } from '../src/theme/colors';
@@ -9,7 +11,19 @@ import { spacing } from '../src/theme/spacing';
 
 export default function SettingsScreen() {
     const { theme, setTheme } = useTheme();
+    const { user, signOut } = useAuth();
     const palette = colors[theme];
+
+    const [isSigningOut, setIsSigningOut] = useState(false);
+
+    const handleSignOut = async () => {
+        try {
+            setIsSigningOut(true);
+            await signOut();
+        } finally {
+            setIsSigningOut(false);
+        }
+    };
 
     return (
         <Screen>
@@ -24,7 +38,39 @@ export default function SettingsScreen() {
             <View
                 style={[
                     styles.section,
-                    { backgroundColor: palette.surface, borderColor: palette.border },
+                    {
+                        backgroundColor: palette.surface,
+                        borderColor: palette.border,
+                    },
+                ]}
+            >
+                <Text style={[styles.sectionTitle, { color: palette.text }]}>
+                    Аккаунт
+                </Text>
+
+                <Text style={{ color: palette.text }}>
+                    Пользователь: {user?.name ?? user?.login ?? 'Неизвестен'}
+                </Text>
+
+                <Text style={{ color: palette.secondaryText }}>
+                    Логин: {user?.login ?? '—'}
+                </Text>
+
+                <AppButton
+                    title={isSigningOut ? 'Выход...' : 'Выйти из аккаунта'}
+                    variant="secondary"
+                    onPress={handleSignOut}
+                    disabled={isSigningOut}
+                />
+            </View>
+
+            <View
+                style={[
+                    styles.section,
+                    {
+                        backgroundColor: palette.surface,
+                        borderColor: palette.border,
+                    },
                 ]}
             >
                 <Text style={[styles.sectionTitle, { color: palette.text }]}>
