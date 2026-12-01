@@ -12,9 +12,12 @@ import {
 
 import { router } from 'expo-router';
 
-import type { TaskStatus } from '../src/types/task';
+import type { Task, TaskStatus } from '../src/types/task';
 
-import { useTasksQuery, useTaskMutations } from '../src/features/tasks/useTasksQuery';
+import {
+    useTasksQuery,
+    useTaskMutations,
+} from '../src/features/tasks/useTasksQuery';
 
 import { useTheme } from '../src/context/ThemeContext';
 
@@ -23,6 +26,7 @@ import { AppButton } from '../src/components/ui/AppButton';
 import { AppInput } from '../src/components/ui/AppInput';
 import { EmptyState } from '../src/components/ui/EmptyState';
 import { TaskCard } from '../src/components/task/TaskCard';
+import { PriorityTasksPanel } from '../src/components/task/PriorityTasksPanel';
 import { ProgressBar } from '../src/components/ui/ProgressBar';
 
 import {
@@ -67,6 +71,13 @@ export default function HomeScreen() {
 
         return sortTasksByPriority(filteredTasks);
     }, [tasks, search, statusFilter]);
+
+    const openTask = (task: Task) => {
+        router.push({
+            pathname: '/task/[id]',
+            params: { id: task.id },
+        });
+    };
 
     const handleToggleStatus = async (id: string) => {
         const task = tasks.find((item) => item.id === id);
@@ -184,6 +195,32 @@ export default function HomeScreen() {
                 />
             </View>
 
+            <PriorityTasksPanel
+                tasks={tasks}
+                isLoading={query.isLoading}
+                onTaskPress={openTask}
+            />
+
+            <View style={styles.allTasksHeading}>
+                <Text
+                    style={[
+                        styles.allTasksTitle,
+                        { color: palette.text },
+                    ]}
+                >
+                    Все задачи
+                </Text>
+
+                <Text
+                    style={[
+                        styles.allTasksCount,
+                        { color: palette.secondaryText },
+                    ]}
+                >
+                    {visibleTasks.length}
+                </Text>
+            </View>
+
             <AppInput
                 label="Поиск задач"
                 value={search}
@@ -268,12 +305,7 @@ export default function HomeScreen() {
                 renderItem={({ item }) => (
                     <TaskCard
                         task={item}
-                        onPress={() =>
-                            router.push({
-                                pathname: '/task/[id]',
-                                params: { id: item.id },
-                            })
-                        }
+                        onPress={() => openTask(item)}
                         onToggleStatus={() => {
                             void handleToggleStatus(item.id);
                         }}
@@ -291,6 +323,7 @@ export default function HomeScreen() {
                     query.isLoading ? (
                         <View style={styles.loading}>
                             <ActivityIndicator size="large" />
+
                             <Text style={{ color: palette.secondaryText }}>
                                 Загружаем задачи...
                             </Text>
@@ -373,6 +406,18 @@ const styles = StyleSheet.create({
         padding: spacing.md,
         borderWidth: 1,
         borderRadius: 12,
+    },
+    allTasksHeading: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    allTasksTitle: {
+        fontSize: 20,
+        fontWeight: '700',
+    },
+    allTasksCount: {
+        fontSize: 14,
     },
     mainActions: {
         flexDirection: 'row',

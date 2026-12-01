@@ -36,10 +36,12 @@ function useUnauthorizedHandler() {
             ) {
                 isHandling.current = true;
 
-                void signOut().finally(() => {
-                    queryClient.clear();
-                    isHandling.current = false;
-                });
+                void signOut()
+                    .catch(() => undefined)
+                    .finally(() => {
+                        queryClient.clear();
+                        isHandling.current = false;
+                    });
             }
         },
         [signOut, queryClient]
