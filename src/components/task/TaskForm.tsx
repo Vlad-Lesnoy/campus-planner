@@ -1,11 +1,23 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+
+import {
+    StyleSheet,
+    Text,
+    View,
+} from 'react-native';
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { CreateTaskInput, Task, TaskPriority } from '../../types/task';
+import type {
+    CreateTaskInput,
+    Task,
+    TaskPriority,
+} from '../../types/task';
+
 import { useTheme } from '../../context/ThemeContext';
 import { colors } from '../../theme/colors';
 import { spacing } from '../../theme/spacing';
+
 import { AppInput } from '../ui/AppInput';
 import { AppButton } from '../ui/AppButton';
 
@@ -14,10 +26,13 @@ const DRAFT_STORAGE_KEY = '@campus-planner/task-draft';
 interface TaskFormProps {
     initialTask?: Task;
     submitLabel?: string;
-    onSubmit: (input: CreateTaskInput) => void;
+    onSubmit: (input: CreateTaskInput) => Promise<void> | void;
 }
 
-const priorities: { value: TaskPriority; label: string }[] = [
+const priorities: {
+    value: TaskPriority;
+    label: string;
+}[] = [
     { value: 'low', label: 'Низкий' },
     { value: 'medium', label: 'Средний' },
     { value: 'high', label: 'Высокий' },
@@ -31,17 +46,33 @@ export function TaskForm({
     const { theme } = useTheme();
     const palette = colors[theme];
 
-    const [title, setTitle] = useState(initialTask?.title ?? '');
-    const [subject, setSubject] = useState(initialTask?.subject ?? '');
+    const [title, setTitle] = useState(
+        initialTask?.title ?? ''
+    );
+
+    const [subject, setSubject] = useState(
+        initialTask?.subject ?? ''
+    );
+
     const [priority, setPriority] = useState<TaskPriority>(
         initialTask?.priority ?? 'medium'
     );
-    const [dueDate, setDueDate] = useState(initialTask?.dueDate ?? '');
+
+    const [dueDate, setDueDate] = useState(
+        initialTask?.dueDate ?? ''
+    );
 
     const [titleError, setTitleError] = useState('');
     const [subjectError, setSubjectError] = useState('');
-    const [draftLoaded, setDraftLoaded] = useState(Boolean(initialTask));
+    const [formError, setFormError] = useState('');
 
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const [draftLoaded, setDraftLoaded] = useState(
+        Boolean(initialTask)
+    );
+
+    // Загрузка черновика
     useEffect(() => {
         if (initialTask) {
             setDraftLoaded(true);
@@ -52,7 +83,9 @@ export function TaskForm({
 
         async function loadDraft() {
             try {
-                const saved = await AsyncStorage.getItem(DRAFT_STORAGE_KEY);
+                const saved = await AsyncStorage.getItem(
+                    DRAFT_STORAGE_KEY
+                );
 
                 if (!mounted || !saved) {
                     return;
@@ -81,7 +114,10 @@ export function TaskForm({
                     setDueDate(value.dueDate);
                 }
             } catch (error) {
-                console.error('Не удалось загрузить черновик:', error);
+                console.error(
+                    'Не удалось загрузить черновик:',
+                    error
+                );
             } finally {
                 if (mounted) {
                     setDraftLoaded(true);
@@ -103,18 +139,40 @@ export function TaskForm({
 
         AsyncStorage.setItem(
             DRAFT_STORAGE_KEY,
-            JSON.stringify({ title, subject, priority, dueDate })
+            JSON.stringify({
+                title,
+                subject,
+                priority,
+                dueDate,
+            })
         ).catch((error: unknown) => {
-            console.error('Не удалось сохранить черновик:', error);
+            console.error(
+                'Не удалось сохранить черновик:',
+                error
+            );
         });
-    }, [title, subject, priority, dueDate, draftLoaded, initialTask]);
+    }, [
+        title,
+        subject,
+        priority,
+        dueDate,
+        draftLoaded,
+        initialTask,
+    ]);
 
     const handleSubmit = async () => {
         const cleanTitle = title.trim();
         const cleanSubject = subject.trim();
 
-        setTitleError(cleanTitle ? '' : 'Введите название задачи');
-        setSubjectError(cleanSubject ? '' : 'Введите название предмета');
+        setTitleError(
+            cleanTitle ? '' : 'Введите название задачи'
+        );
+
+        setSubjectError(
+            cleanSubject ? '' : 'Введите название предмета'
+        );
+
+        setFormError('');
 
         if (!cleanTitle || !cleanSubject) {
             return;
@@ -124,18 +182,28 @@ export function TaskForm({
             title: cleanTitle,
             subject: cleanSubject,
             priority,
-            ...(dueDate.trim() ? { dueDate: dueDate.trim() } : {}),
+            dueDate: dueDate.trim() || null,
         };
 
-        if (!initialTask) {
-            try {
-                await AsyncStorage.removeItem(DRAFT_STORAGE_KEY);
-            } catch (error) {
-                console.error('Не удалось очистить черновик:', error);
-            }
-        }
+        try {
+            setIsSubmitting(true);
 
-        onSubmit(input);
+            await onSubmit(input);
+
+            if (!initialTask) {
+                await AsyncStorage.removeItem(
+                    DRAFT_STORAGE_KEY
+                );
+            }
+        } catch (error) {
+            setFormError(
+                error instanceof Error
+                    ? error.message
+                    : 'Не удалось сохранить задачу'
+            );
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
@@ -145,7 +213,10 @@ export function TaskForm({
                 value={title}
                 onChangeText={(value) => {
                     setTitle(value);
-                    if (value.trim()) setTitleError('');
+
+                    if (value.trim()) {
+                        setTitleError('');
+                    }
                 }}
                 placeholder="Например, подготовить доклад"
                 error={titleError}
@@ -156,7 +227,10 @@ export function TaskForm({
                 value={subject}
                 onChangeText={(value) => {
                     setSubject(value);
-                    if (value.trim()) setSubjectError('');
+
+                    if (value.trim()) {
+                        setSubjectError('');
+                    }
                 }}
                 placeholder="Например, программирование"
                 error={subjectError}
@@ -176,17 +250,41 @@ export function TaskForm({
 
             <View style={styles.priorities}>
                 {priorities.map((item) => (
-                    <View key={item.value} style={styles.priorityButton}>
+                    <View
+                        key={item.value}
+                        style={styles.priorityButton}
+                    >
                         <AppButton
                             title={item.label}
-                            variant={priority === item.value ? 'primary' : 'secondary'}
+                            variant={
+                                priority === item.value
+                                    ? 'primary'
+                                    : 'secondary'
+                            }
                             onPress={() => setPriority(item.value)}
+                            disabled={isSubmitting}
                         />
                     </View>
                 ))}
             </View>
 
-            <AppButton title={submitLabel} onPress={handleSubmit} />
+            {formError ? (
+                <Text style={{ color: palette.danger }}>
+                    {formError}
+                </Text>
+            ) : null}
+
+            <AppButton
+                title={
+                    isSubmitting
+                        ? 'Сохранение...'
+                        : submitLabel
+                }
+                onPress={() => {
+                    void handleSubmit();
+                }}
+                disabled={isSubmitting}
+            />
         </View>
     );
 }

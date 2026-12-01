@@ -1,39 +1,57 @@
 import { useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+
+import {
+    ActivityIndicator,
+    Alert,
+    FlatList,
+    RefreshControl,
+    StyleSheet,
+    Text,
+    View,
+} from 'react-native';
+
 import { router } from 'expo-router';
 
 import type { TaskStatus } from '../src/types/task';
-import { useTasks } from '../src/hooks/useTasks';
+
+import { useTasksQuery, useTaskMutations } from '../src/features/tasks/useTasksQuery';
+
 import { useTheme } from '../src/context/ThemeContext';
+
 import { Screen } from '../src/components/ui/Screen';
 import { AppButton } from '../src/components/ui/AppButton';
 import { AppInput } from '../src/components/ui/AppInput';
 import { EmptyState } from '../src/components/ui/EmptyState';
 import { TaskCard } from '../src/components/task/TaskCard';
 import { ProgressBar } from '../src/components/ui/ProgressBar';
+
 import {
     countTasks,
     filterTasks,
     sortTasksByPriority,
 } from '../src/utils/task';
+
 import { colors } from '../src/theme/colors';
 import { spacing } from '../src/theme/spacing';
 
 export default function HomeScreen() {
+    const query = useTasksQuery();
+
     const {
-        tasks,
-        isTasksLoading,
-        removeTask,
-        toggleTaskStatus,
-    } = useTasks();
+        updateTask,
+        deleteTask,
+    } = useTaskMutations();
 
     const { theme } = useTheme();
     const palette = colors[theme];
 
     const [search, setSearch] = useState('');
+
     const [statusFilter, setStatusFilter] = useState<
         'all' | TaskStatus
     >('all');
+
+    const tasks = query.tasks;
 
     const stats = countTasks(tasks);
 
@@ -44,14 +62,51 @@ export default function HomeScreen() {
             statusFilter === 'all'
                 ? searchedTasks
                 : searchedTasks.filter(
-                    (task) => task.status === statusFilter,
+                    (task) => task.status === statusFilter
                 );
 
         return sortTasksByPriority(filteredTasks);
     }, [tasks, search, statusFilter]);
 
-    return (
-        <Screen>
+    const handleToggleStatus = async (id: string) => {
+        const task = tasks.find((item) => item.id === id);
+
+        if (!task) {
+            return;
+        }
+
+        try {
+            await updateTask(id, {
+                status:
+                    task.status === 'active'
+                        ? 'completed'
+                        : 'active',
+            });
+        } catch (error) {
+            Alert.alert(
+                'Ошибка',
+                error instanceof Error
+                    ? error.message
+                    : 'Не удалось изменить задачу'
+            );
+        }
+    };
+
+    const handleDelete = async (id: string) => {
+        try {
+            await deleteTask(id);
+        } catch (error) {
+            Alert.alert(
+                'Ошибка',
+                error instanceof Error
+                    ? error.message
+                    : 'Не удалось удалить задачу'
+            );
+        }
+    };
+
+    const listHeader = (
+        <View style={styles.headerContainer}>
             <View style={styles.header}>
                 <Text
                     style={[
@@ -66,6 +121,13 @@ export default function HomeScreen() {
                     Планируй учёбу и следи за выполнением заданий
                 </Text>
             </View>
+
+            {query.isError && tasks.length > 0 ? (
+                <Text style={{ color: palette.danger }}>
+                    Не удалось обновить данные. Показаны последние
+                    загруженные задачи.
+                </Text>
+            ) : null}
 
             <View
                 style={[
@@ -183,40 +245,71 @@ export default function HomeScreen() {
                     />
                 </View>
             </View>
+        </View>
+    );
 
-            {isTasksLoading ? (
-                <Text style={{ color: palette.secondaryText }}>
-                    Загружаем задачи...
-                </Text>
-            ) : (
-                <FlatList
-                    style={styles.list}
-                    data={visibleTasks}
-                    keyExtractor={(item) => item.id}
-                    renderItem={({ item }) => (
-                        <TaskCard
-                            task={item}
-                            onPress={() =>
-                                router.push({
-                                    pathname: '/task/[id]',
-                                    params: { id: item.id },
-                                })
-                            }
-                            onToggleStatus={() =>
-                                toggleTaskStatus(item.id)
-                            }
-                            onDelete={() => removeTask(item.id)}
+    return (
+        <Screen scrollable={false}>
+            <FlatList
+                style={styles.list}
+                data={visibleTasks}
+                keyExtractor={(item) => item.id}
+                ListHeaderComponent={listHeader}
+
+                refreshControl={
+                    <RefreshControl
+                        refreshing={query.isRefetching}
+                        onRefresh={() => {
+                            void query.refetch();
+                        }}
+                    />
+                }
+
+                renderItem={({ item }) => (
+                    <TaskCard
+                        task={item}
+                        onPress={() =>
+                            router.push({
+                                pathname: '/task/[id]',
+                                params: { id: item.id },
+                            })
+                        }
+                        onToggleStatus={() => {
+                            void handleToggleStatus(item.id);
+                        }}
+                        onDelete={() => {
+                            void handleDelete(item.id);
+                        }}
+                    />
+                )}
+
+                ItemSeparatorComponent={() => (
+                    <View style={{ height: spacing.sm }} />
+                )}
+
+                ListEmptyComponent={
+                    query.isLoading ? (
+                        <View style={styles.loading}>
+                            <ActivityIndicator size="large" />
+                            <Text style={{ color: palette.secondaryText }}>
+                                Загружаем задачи...
+                            </Text>
+                        </View>
+                    ) : query.isError ? (
+                        <EmptyState
+                            icon="⚠️"
+                            title="Не удалось загрузить задачи"
+                            description="Проверь подключение к интернету и попробуй ещё раз."
+                            actionLabel="Повторить"
+                            onAction={() => {
+                                void query.refetch();
+                            }}
                         />
-                    )}
-                    ItemSeparatorComponent={() => (
-                        <View style={{ height: spacing.sm }} />
-                    )}
-                    ListEmptyComponent={
+                    ) : (
                         <EmptyState
                             icon={search.trim() ? '🔎' : '📚'}
                             title={
-                                search.trim() ||
-                                statusFilter !== 'all'
+                                search.trim() || statusFilter !== 'all'
                                     ? 'Задачи не найдены'
                                     : 'Пока нет задач'
                             }
@@ -240,16 +333,20 @@ export default function HomeScreen() {
                                     : () => router.push('/task/new')
                             }
                         />
-                    }
-                    contentContainerStyle={styles.listContent}
-                    keyboardShouldPersistTaps="handled"
-                />
-            )}
+                    )
+                }
+
+                contentContainerStyle={styles.listContent}
+                keyboardShouldPersistTaps="handled"
+            />
         </Screen>
     );
 }
 
 const styles = StyleSheet.create({
+    headerContainer: {
+        gap: spacing.md,
+    },
     header: {
         gap: spacing.xs,
     },
@@ -289,7 +386,7 @@ const styles = StyleSheet.create({
     },
     listContent: {
         flexGrow: 1,
-        paddingVertical: spacing.sm,
+        paddingBottom: spacing.md,
         gap: spacing.sm,
     },
     filters: {
@@ -300,5 +397,11 @@ const styles = StyleSheet.create({
     filterButton: {
         flexGrow: 1,
         flexBasis: 90,
+    },
+    loading: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: spacing.xl,
+        gap: spacing.md,
     },
 });

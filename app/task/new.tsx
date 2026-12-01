@@ -1,20 +1,27 @@
 import { router } from 'expo-router';
 import { Text } from 'react-native';
 
-import { useTasks } from '../../src/hooks/useTasks';
+import { useTaskMutations } from '../../src/features/tasks/useTasksQuery';
+
 import { useTheme } from '../../src/context/ThemeContext';
+
 import { TaskForm } from '../../src/components/task/TaskForm';
 import { Screen } from '../../src/components/ui/Screen';
+
 import { colors } from '../../src/theme/colors';
 import { spacing } from '../../src/theme/spacing';
 
 export default function NewTaskScreen() {
-    const { createTask } = useTasks();
+    const { createTask } = useTaskMutations();
+
     const { theme } = useTheme();
     const palette = colors[theme];
 
-    const handleSubmit = (input: Parameters<typeof createTask>[0]) => {
-        createTask(input);
+    const handleSubmit = async (
+        input: Parameters<typeof createTask>[0]
+    ) => {
+        await createTask(input);
+
         router.replace('/');
     };
 

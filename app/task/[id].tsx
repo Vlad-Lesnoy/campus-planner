@@ -1,13 +1,31 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+
+import {
+    ActivityIndicator,
+    Alert,
+    StyleSheet,
+    Text,
+    View,
+} from 'react-native';
+
 import { router, useLocalSearchParams } from 'expo-router';
 
-import { useTasks } from '../../src/hooks/useTasks';
+import { ApiRequestError } from '../../src/api/client';
+
+import {
+    useTaskDetailsQuery,
+    useTaskMutations,
+} from '../../src/features/tasks/useTasksQuery';
+
 import { useTheme } from '../../src/context/ThemeContext';
+
 import { Screen } from '../../src/components/ui/Screen';
 import { AppButton } from '../../src/components/ui/AppButton';
 import { EmptyState } from '../../src/components/ui/EmptyState';
+
 import { colors } from '../../src/theme/colors';
 import { spacing } from '../../src/theme/spacing';
+
 import { isTaskOverdue } from '../../src/utils/task';
 
 const priorityLabels = {
@@ -18,31 +36,109 @@ const priorityLabels = {
 
 export default function TaskDetailsScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
-    const { getTaskById, toggleTaskStatus, removeTask } = useTasks();
+
+    const taskId = Array.isArray(id) ? id[0] : id;
+
+    const query = useTaskDetailsQuery(taskId);
+
+    const {
+        updateTask,
+        deleteTask,
+    } = useTaskMutations();
+
     const { theme } = useTheme();
     const palette = colors[theme];
 
-    const task = getTaskById(id);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [isUpdating, setIsUpdating] = useState(false);
 
-    if (!task) {
+    if (query.isLoading) {
+        return (
+            <Screen>
+                <ActivityIndicator size="large" />
+                <Text style={{ color: palette.secondaryText }}>
+                    Загружаем задачу...
+                </Text>
+            </Screen>
+        );
+    }
+
+    if (query.isError || !query.data) {
+        const notFound =
+            query.error instanceof ApiRequestError &&
+            query.error.status === 404;
+
         return (
             <Screen>
                 <EmptyState
                     icon="🔎"
-                    title="Задача не найдена"
-                    description="Возможно, задача была удалена или ссылка устарела."
-                    actionLabel="Вернуться назад"
-                    onAction={() => router.back()}
+                    title={
+                        notFound
+                            ? 'Задача не найдена'
+                            : 'Не удалось загрузить задачу'
+                    }
+                    description={
+                        notFound
+                            ? 'Возможно, задача была удалена.'
+                            : 'Проверь подключение к интернету и попробуй ещё раз.'
+                    }
+                    actionLabel={
+                        notFound ? 'Вернуться назад' : 'Повторить'
+                    }
+                    onAction={() => {
+                        if (notFound) {
+                            router.back();
+                        } else {
+                            void query.refetch();
+                        }
+                    }}
                 />
             </Screen>
         );
     }
 
+    const task = query.data;
     const overdue = isTaskOverdue(task);
 
-    const handleDelete = () => {
-        removeTask(task.id);
-        router.back();
+    const handleToggleStatus = async () => {
+        try {
+            setIsUpdating(true);
+
+            await updateTask(task.id, {
+                status:
+                    task.status === 'completed'
+                        ? 'active'
+                        : 'completed',
+            });
+        } catch (error) {
+            Alert.alert(
+                'Ошибка',
+                error instanceof Error
+                    ? error.message
+                    : 'Не удалось изменить задачу'
+            );
+        } finally {
+            setIsUpdating(false);
+        }
+    };
+
+    const handleDelete = async () => {
+        try {
+            setIsDeleting(true);
+
+            await deleteTask(task.id);
+
+            router.back();
+        } catch (error) {
+            Alert.alert(
+                'Ошибка',
+                error instanceof Error
+                    ? error.message
+                    : 'Не удалось удалить задачу'
+            );
+        } finally {
+            setIsDeleting(false);
+        }
     };
 
     return (
@@ -54,7 +150,10 @@ export default function TaskDetailsScreen() {
             <View
                 style={[
                     styles.card,
-                    { backgroundColor: palette.surface, borderColor: palette.border },
+                    {
+                        backgroundColor: palette.surface,
+                        borderColor: palette.border,
+                    },
                 ]}
             >
                 <Text style={[styles.title, { color: palette.text }]}>
@@ -84,7 +183,9 @@ export default function TaskDetailsScreen() {
                         Статус
                     </Text>
                     <Text style={[styles.value, { color: palette.text }]}>
-                        {task.status === 'completed' ? 'Завершена' : 'Активна'}
+                        {task.status === 'completed'
+                            ? 'Завершена'
+                            : 'Активна'}
                     </Text>
                 </View>
 
@@ -97,6 +198,15 @@ export default function TaskDetailsScreen() {
                     </Text>
                 </View>
 
+                <View style={styles.field}>
+                    <Text style={[styles.label, { color: palette.secondaryText }]}>
+                        Последнее изменение
+                    </Text>
+                    <Text style={[styles.value, { color: palette.text }]}>
+                        {new Date(task.updatedAt).toLocaleString()}
+                    </Text>
+                </View>
+
                 {task.dueDate ? (
                     <View style={styles.field}>
                         <Text style={[styles.label, { color: palette.secondaryText }]}>
@@ -105,7 +215,11 @@ export default function TaskDetailsScreen() {
                         <Text
                             style={[
                                 styles.value,
-                                { color: overdue ? palette.danger : palette.text },
+                                {
+                                    color: overdue
+                                        ? palette.danger
+                                        : palette.text,
+                                },
                             ]}
                         >
                             {task.dueDate}
@@ -117,9 +231,19 @@ export default function TaskDetailsScreen() {
 
             <View style={styles.actions}>
                 <AppButton
-                    title={task.status === 'completed' ? 'Вернуть в активные' : 'Завершить задачу'}
-                    onPress={() => toggleTaskStatus(task.id)}
+                    title={
+                        isUpdating
+                            ? 'Сохранение...'
+                            : task.status === 'completed'
+                                ? 'Вернуть в активные'
+                                : 'Завершить задачу'
+                    }
+                    onPress={() => {
+                        void handleToggleStatus();
+                    }}
+                    disabled={isUpdating}
                 />
+
                 <AppButton
                     title="Редактировать"
                     variant="secondary"
@@ -130,11 +254,16 @@ export default function TaskDetailsScreen() {
                         })
                     }
                 />
+
                 <AppButton
-                    title="Удалить задачу"
+                    title={isDeleting ? 'Удаление...' : 'Удалить задачу'}
                     variant="secondary"
-                    onPress={handleDelete}
+                    onPress={() => {
+                        void handleDelete();
+                    }}
+                    disabled={isDeleting}
                 />
+
                 <AppButton
                     title="Назад"
                     variant="secondary"

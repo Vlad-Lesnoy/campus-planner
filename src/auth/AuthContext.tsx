@@ -7,6 +7,8 @@ import {
     type ReactNode,
 } from 'react';
 
+import { useQueryClient } from '@tanstack/react-query';
+
 import {
     signIn as apiSignIn,
     getCurrentUser,
@@ -36,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [accessToken, setAccessToken] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const queryClient = useQueryClient();
 
     useEffect(() => {
         let mounted = true;
@@ -90,10 +93,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
             await removeToken();
         } finally {
+            queryClient.clear();
             setAccessToken(null);
             setUser(null);
         }
-    }, []);
+    }, [queryClient]);
 
     return (
         <AuthContext.Provider
